@@ -71,14 +71,30 @@ public final class ServerController {
         // linker needs the exact SONAMEs, so stage them under filesDir.
         copyIfMissing(new File(libDir, "libstdc.so"), new File(bundleDir(c), "libstdc++.so.6"));
         copyIfMissing(new File(libDir, "libgcc.so"), new File(bundleDir(c), "libgcc_s.so.1"));
-        ProcessBuilder pb = new ProcessBuilder(
-                libDir + "/libloader.so",
-                "--library-path", libDir + ":" + bundleDir(c).getAbsolutePath(),
-                elf.getAbsolutePath(),
-                "serve", "--hostname", "0.0.0.0", "--port", "4096");
-        pb.environment().put("HOME", home.getAbsolutePath());
-        pb.environment().put("TMPDIR", tmp.getAbsolutePath());
-        pb.environment().put("OPENCODE_PASSWORD", PASSWORD);
+
+        ProcessBuilder pb;
+        if (new File("/system/bin/su").exists()) {
+            File pid = new File(c.getFilesDir(), "server.pid");
+            String command = "echo $$ > " + quote(pid.getAbsolutePath()) + "; exec "
+                    + "HOME=" + quote(home.getAbsolutePath()) + " "
+                    + "TMPDIR=" + quote(tmp.getAbsolutePath()) + " "
+                    + "OPENCODE_PASSWORD=" + quote(PASSWORD) + " "
+                    + quote(libDir + "/libloader.so") + " --library-path "
+                    + quote(libDir + ":" + bundleDir(c).getAbsolutePath()) + " "
+                    + quote(elf.getAbsolutePath())
+                    + " serve --hostname 0.0.0.0 --port 4096";
+            pb = new ProcessBuilder("su", "-c", command);
+            Log.i(TAG, "using root shell");
+        } else {
+            pb = new ProcessBuilder(
+                    libDir + "/libloader.so",
+                    "--library-path", libDir + ":" + bundleDir(c).getAbsolutePath(),
+                    elf.getAbsolutePath(),
+                    "serve", "--hostname", "0.0.0.0", "--port", "4096");
+            pb.environment().put("HOME", home.getAbsolutePath());
+            pb.environment().put("TMPDIR", tmp.getAbsolutePath());
+            pb.environment().put("OPENCODE_PASSWORD", PASSWORD);
+        }
         pb.redirectErrorStream(true);
 
         final StringBuilder output = new StringBuilder();
@@ -136,6 +152,10 @@ public final class ServerController {
         return new Result(false, "no startup line: " + output.toString().trim());
     }
 
+    private static String quote(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
     public static synchronized void waitForExit() throws InterruptedException {
         if (process != null) {
             process.waitFor();
@@ -172,6 +192,14 @@ public final class ServerController {
     public static synchronized void stop() {
         if (process == null) {
             return;
+        }
+        if (new File("/system/bin/su").exists()) {
+            try {
+                Process killer = new ProcessBuilder("su", "-c", "pkill -f 'opencode serve --hostname 0.0.0.0 --port 4096'").start();
+                killer.waitFor(2000, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (Exception e) {
+                Log.e(TAG, "root stop failed: " + e);
+            }
         }
         Process doomed = process;
         doomed.destroy();
