@@ -12,7 +12,8 @@ import java.io.InputStreamReader;
 public final class ServerController {
 
     private static final String TAG = "PhoneServer";
-    private static final String VERSION = "2.4.3";
+    private static final String PREFS = "phoneserver";
+    private static final String DEFAULT_VERSION = "2.4.3";
     private static final String PASSWORD = "opencode";
 
     private static Process process;
@@ -30,9 +31,14 @@ public final class ServerController {
         }
     }
 
+    public static String activeVersion(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("active_version", DEFAULT_VERSION);
+    }
+
     /** Directory where the updater places versioned ELF bundles. */
     public static File bundleDir(Context c) {
-        return new File(c.getFilesDir(), "server/" + VERSION);
+        return new File(c.getFilesDir(), "server/" + activeVersion(c));
     }
 
     public static File elfFile(Context c) {
@@ -127,6 +133,12 @@ public final class ServerController {
             }
         }
         return new Result(false, "no startup line: " + output.toString().trim());
+    }
+
+    public static synchronized void waitForExit() throws InterruptedException {
+        if (process != null) {
+            process.waitFor();
+        }
     }
 
     private static void copyIfMissing(File from, File to) {

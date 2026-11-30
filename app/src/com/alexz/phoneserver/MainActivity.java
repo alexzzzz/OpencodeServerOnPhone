@@ -1,12 +1,20 @@
 package com.alexz.phoneserver;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -35,6 +43,41 @@ public class MainActivity extends Activity {
         getWindow().setBackgroundDrawable(Ui.rounded(Ui.BG, 0, this));
         state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
         render();
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+        maybeShowSetup();
+    }
+
+    private void maybeShowSetup() {
+        SharedPreferences prefs = getSharedPreferences("phoneserver", MODE_PRIVATE);
+        if (prefs.getBoolean("setup_done", false)) {
+            return;
+        }
+        prefs.edit().putBoolean("setup_done", true).apply();
+
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        boolean unrestricted = pm.isIgnoringBatteryOptimizations(getPackageName());
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this);
+        dialog.setTitle("Настройте Xiaomi один раз");
+        dialog.setMessage("Включите Autostart для OpenCode Server, закрепите приложение в 최근них и снимите ограничения батареи. Без этого Android может остановить сервер в фоне.");
+        if (!unrestricted) {
+            final Intent intent = new Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()));
+            if (getPackageManager().resolveActivity(intent, 0) != null) {
+                dialog.setNeutralButton("Снять ограничения", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        startActivity(intent);
+                    }
+                });
+            }
+        }
+        dialog.setPositiveButton("Готово", null);
+        dialog.show();
     }
 
     @Override
@@ -57,7 +100,7 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = Ui.text(this, "OpenCode", 28, Ui.TEXT);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        TextView version = Ui.text(this, "v2.4.3", 13, Ui.MUTED);
+        TextView version = Ui.text(this, "v" + ServerController.activeVersion(this), 13, Ui.MUTED);
         version.setGravity(Gravity.END);
         header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         header.addView(version);
@@ -177,29 +220,21 @@ public class MainActivity extends Activity {
         if (state == State.RUNNING || state == State.UPDATE_AVAILABLE || state == State.RESTART_REQUIRED) {
             state = State.STOPPING;
             render();
-            ServerController.stop();
+            ServerService.stop(this);
             state = State.STOPPED;
             render();
             return;
         }
         state = State.STARTING;
         render();
-        new Thread(new Runnable() {
+        ServerService.start(this);
+        handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                final ServerController.Result result = ServerController.start(getApplicationContext());
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        state = result.ok ? State.RUNNING : State.ERROR;
-                        render();
-                        if (!result.ok) {
-                            Toast.makeText(MainActivity.this, result.message, Toast.LENGTH_LONG).show();
-                        }
-                    }
-                });
+                state = ServerController.isRunning() ? State.RUNNING : State.ERROR;
+                render();
             }
-        }).start();
+        }, 5000);
     }
 
     private void onUpdate() {
@@ -207,15 +242,50 @@ public class MainActivity extends Activity {
                 || state == State.RESTART_REQUIRED) {
             return;
         }
+        final Context app = getApplicationContext();
+        if (state == State.ERROR && UpdateManager.hasRollback(app)) {
+            String version = UpdateManager.rollback(app);
+            state = State.STOPPED;
+            render();
+            Toast.makeText(this, "Возвращена " + version, Toast.LENGTH_LONG).show();
+            return;
+        }
         state = State.UPDATING;
         render();
-        handler.postDelayed(new Runnable() {
+        new Thread(new Runnable() {
             @Override
             public void run() {
-                state = State.RESTART_REQUIRED;
-                render();
+                try {
+                    final String latest = UpdateManager.latestVersion();
+                    final boolean changed = UpdateManager.install(app, latest);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (changed) {
+                                state = State.RESTART_REQUIRED;
+                                render();
+                                Toast.makeText(MainActivity.this,
+                                        "Установлена " + latest + " — нужен рестарт", Toast.LENGTH_LONG).show();
+                            } else {
+                                state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
+                                render();
+                                Toast.makeText(MainActivity.this, "Уже актуальная версия", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            state = State.ERROR;
+                            render();
+                            Toast.makeText(MainActivity.this,
+                                    "Обновление не удалось: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
             }
-        }, 1200);
+        }).start();
     }
 
     private boolean isDanger() {
@@ -291,6 +361,9 @@ public class MainActivity extends Activity {
     }
 
     private String updateLabel() {
+        if (state == State.ERROR && UpdateManager.hasRollback(this)) {
+            return "Откатить";
+        }
         if (state == State.UPDATE_AVAILABLE) {
             return "Установить v2.4.4";
         }
