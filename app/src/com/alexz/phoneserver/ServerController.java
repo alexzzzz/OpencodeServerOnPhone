@@ -172,13 +172,15 @@ public final class ServerController {
         if (process == null) {
             return;
         }
-        process.destroy();
+        Process doomed = process;
+        doomed.destroy();
         try {
-            if (!process.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
+            if (!doomed.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                doomed.destroyForcibly();
+                doomed.waitFor();
             }
         } catch (InterruptedException e) {
-            process.destroyForcibly();
+            doomed.destroyForcibly();
             Thread.currentThread().interrupt();
         }
         process = null;

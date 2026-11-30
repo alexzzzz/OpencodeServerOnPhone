@@ -70,20 +70,24 @@ public final class UpdateManager {
         String base = String.format(RELEASE, version);
         File archive = new File(c.getCacheDir(), ASSET);
         IOException last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
-            try {
-                download(base + ASSET, archive);
-                last = null;
-                break;
-            } catch (IOException e) {
-                last = e;
-                pause();
+        if (archive.exists() && archive.length() > 100000000L) {
+            Log.i("PhoneServer", "using cached archive " + archive.length() + " bytes");
+        } else {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    download(base + ASSET, archive);
+                    last = null;
+                    break;
+                } catch (IOException e) {
+                    last = e;
+                    pause();
+                }
             }
+            if (last != null) {
+                throw last;
+            }
+            Log.i("PhoneServer", "downloaded " + archive.length() + " bytes");
         }
-        if (last != null) {
-            throw last;
-        }
-        Log.i("PhoneServer", "downloaded " + archive.length() + " bytes");
 
         String sums = null;
         last = null;

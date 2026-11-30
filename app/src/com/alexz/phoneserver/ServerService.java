@@ -70,7 +70,9 @@ public class ServerService extends Service {
                     return;
                 }
                 Log.i(TAG, "server process exited");
-                stopServer();
+                stopForeground(true);
+                stopSelf();
+                releaseWakeLock();
             }
         }, "phone-server-watch").start();
     }
