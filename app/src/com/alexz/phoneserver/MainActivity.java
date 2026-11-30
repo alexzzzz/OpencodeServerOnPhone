@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
             public void run() {
                 if (state != State.STARTING && state != State.STOPPING && state != State.UPDATING) {
                     State actual = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
-                    if (actual != state) {
+                    if (actual != state && hasWindowFocus()) {
                         state = actual;
                         render();
                     }
