@@ -190,6 +190,28 @@
     .c-sheet .primary { width: 100%; background: #a16207; }
     .c-sheet .secondary { width: 100%; margin-top: 8px; border-color: #e7e2d9; }
 
+    /* Variant C — minimal */
+    .c-minimal { display: flex; flex-direction: column; background: #f7f5f0; }
+    .c-minimal .c-header { align-items: center; margin-bottom: 42px; }
+    .c-minimal .c-header h1 { font-size: 28px; }
+    .c-status { text-align: center; padding: 12px 0 30px; }
+    .c-status-icon { width: 72px; height: 72px; margin: 0 auto 20px; border-radius: 24px; background: #fff; border: 1px solid #e7e2d9; display: grid; place-items: center; color: #78716c; }
+    .c-status-icon svg { width: 32px; height: 32px; }
+    .c-status.ok .c-status-icon { background: var(--ok-soft); border-color: #bbf7d0; color: var(--ok); }
+    .c-status.bad .c-status-icon { background: var(--bad-soft); border-color: #fecaca; color: var(--bad); }
+    .c-status.busy .c-status-icon { background: var(--busy-soft); border-color: #bfdbfe; color: var(--busy); }
+    .c-status.warn .c-status-icon { background: var(--gold-soft); border-color: #fde68a; color: var(--gold); }
+    .c-status h2 { font-size: 26px; letter-spacing: -.035em; }
+    .c-status p { margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .c-main-action .primary { width: 100%; background: #a16207; }
+    .c-main-action .primary.danger { background: #7f1d1d; }
+    .c-address { margin-top: 28px; border: 1px solid #e7e2d9; border-radius: 18px; background: #fff; padding: 14px 16px; }
+    .c-address-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .c-address-head .icon-button { width: 40px; height: 40px; border-radius: 12px; }
+    .c-address code { display: block; font-size: 13px; line-height: 1.8; word-break: break-all; }
+    .c-update { margin-top: 12px; }
+    .c-update .secondary { width: 100%; border-color: #e7e2d9; }
+
     /* Prototype-only controls */
     .prototype-tools {
       position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
@@ -258,7 +280,7 @@
       link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"/></svg>'
     };
 
-    const variantNames = { A: "Hero card", B: "Console", C: "Timeline sheet" };
+    const variantNames = { A: "Hero card", B: "Console", C: "Minimal" };
     const states = {
       stopped: { label: "Остановлен", raw: "stopped", tone: "", detail: "Сервер выключен", action: "Запустить сервер", hint: "Можно подключаться после запуска" },
       starting: { label: "Запускается", raw: "starting", tone: "busy", detail: "Загрузка runtime bundle", action: "Запуск…", hint: "Проверяем загрузчик и порт 4096" },
@@ -421,31 +443,34 @@ uptime  : 00:12:48</pre>
     }
 
     function variantC(meta) {
-      const running = ["running", "update-available", "restart-required"].includes(state);
+      const shortLabel = {
+        stopped: "Остановлен", starting: "Запуск…", running: "Работает", stopping: "Остановка…",
+        error: "Ошибка", "update-available": "Работает", updating: "Обновление…", "restart-required": "Нужен рестарт"
+      };
+      const detail = state === "running" || state === "update-available" ? "0.0.0.0:4096" : state === "restart-required" ? "v2.4.4 установлена" : "";
+      const updateLabel = state === "update-available" ? "Установить v2.4.4" : state === "restart-required" ? "Обновлено" : "Обновить";
       return `
-        <section class="screen c">
+        <section class="screen c c-minimal">
           <header class="c-header">
-            <h1>Сервер</h1>
-            ${badge(meta)}
+            <h1>OpenCode</h1>
+            <span class="version mono">v${state === "restart-required" ? "2.4.4" : "2.4.3"}</span>
           </header>
 
-          <div class="c-timeline">
-            <div class="c-step done"><div class="c-num">1</div><div><h2>Runtime</h2></div></div>
-            <div class="c-step current ${running ? "done" : ""}"><div class="c-num">2</div><div><h2>${esc(meta.label)}</h2></div></div>
-            <div class="c-step ${running ? "current" : ""}"><div class="c-num">3</div><div><h2>Доступ</h2></div></div>
+          <div class="c-status ${meta.tone}">
+            <div class="c-status-icon">${icons.server}</div>
+            <h2>${esc(shortLabel[state])}</h2>
+            ${detail ? `<p class="mono">${esc(detail)}</p>` : ""}
           </div>
 
-          <button class="c-disclosure" data-action="toggle-c" aria-expanded="${cOpen}">Адрес ${icons.chevron}</button>
-          <div class="c-drawer ${cOpen ? "open" : ""}">
-            <div class="c-drawer-row"><small>Tailscale</small><code class="mono">${tailscale}</code></div>
-            <div class="c-drawer-row"><small>Локальная сеть</small><code class="mono">${lan}</code></div>
-            <div class="c-drawer-row"><small>Логин / пароль</small><code class="mono">opencode / opencode</code></div>
+          <div class="c-main-action">${primaryButton(meta, "", true)}</div>
+
+          <div class="c-address">
+            <div class="c-address-head"><span>Адрес</span><button class="icon-button" data-action="copy-pair" aria-label="Скопировать адрес и доступ">${icons.copy}</button></div>
+            <code class="mono">${tailscale}</code>
+            <code class="mono muted">${lan}</code>
           </div>
 
-          <div class="c-sheet">
-            ${primaryButton(meta, "", true)}
-            ${updateButton(meta, "secondary", true)}
-          </div>
+          <div class="c-update">${updateButton(meta, "secondary", true).replace("Обновить", updateLabel)}</div>
         </section>`;
     }
 
