@@ -171,7 +171,10 @@ no need to rewrite installed native libraries or reinstall an APK.
 `opencode-linux-arm64-musl.tar.gz` binary is dynamically linked, with interpreter
 `/lib/ld-musl-aarch64.so.1`. Its dependencies are Alpine musl libc plus musl-built
 `libstdc++`/`libgcc_s`. The glibc artifact (`opencode-linux-arm64`) does not run on Android
-as shipped. No truly static aarch64 OpenCode artifact was found in upstream releases.
+as shipped. Verified directly against the GitHub releases API (latest tag `v1.19.6`): the
+only ARM64 Linux assets are `opencode-linux-arm64.tar.gz` and
+`opencode-linux-arm64-musl.tar.gz` — **no Android artifact and no static binary exists**.
+**CONFIRMED.**
 
 To run the v1 (Bun-based) artifact on Android, the `opencode-termux-musl` project has to:
 
@@ -303,4 +306,4 @@ Therefore the first-launch-download + self-update design described here is for a
 
 19. https://opencode.ai/docs/cli/web/ (`serve`, auth, `service`, ports)
 20. https://github.com/DEAD1nsane/opencode-termux-musl (upstream musl binary, loader/DNS/io_uring shims; Android 17 only)
-21. https://github.com/anomalyco/opencode/releases (ARM64 glibc/musl artifacts)
+21. https://github.com/anomalyco/opencode/releases and https://api.github.com/repos/anomalyco/opencode/releases/latest (verified asset list, tag `v1.19.6`)
