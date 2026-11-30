@@ -164,7 +164,7 @@
     .c-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 30px; }
     .c-header h1 { font-size: 34px; letter-spacing: -.055em; margin-top: 5px; }
     .c-timeline { display: grid; gap: 0; margin: 0 4px; }
-    .c-step { display: grid; grid-template-columns: 38px 1fr; gap: 14px; min-height: 78px; position: relative; }
+    .c-step { display: grid; grid-template-columns: 38px 1fr; gap: 14px; min-height: 60px; position: relative; }
     .c-step:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 38px; bottom: 0; width: 2px; background: #ddd8ce; }
     .c-step.done:not(:last-child)::after { background: #a16207; }
     .c-num { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ddd8ce; background: #f7f5f0; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #78716c; z-index: 1; }
@@ -422,25 +422,20 @@ uptime  : 00:12:48</pre>
 
     function variantC(meta) {
       const running = ["running", "update-available", "restart-required"].includes(state);
-      const shortDetail = {
-        stopped: "Выключен", starting: "Загрузка…", running: "0.0.0.0:4096", stopping: "Остановка…",
-        error: "Ошибка", "update-available": "Новая версия", updating: "Скачивание…", "restart-required": "Установлена"
-      };
       return `
         <section class="screen c">
           <header class="c-header">
-            <div><p class="eyebrow">Управление</p><h1>Сервер</h1></div>
+            <h1>Сервер</h1>
             ${badge(meta)}
           </header>
 
           <div class="c-timeline">
-            <div class="c-step done"><div class="c-num">1</div><div><h2>Runtime готов</h2><p>в приложении</p></div></div>
-            <div class="c-step current ${running ? "done" : ""}"><div class="c-num">2</div><div><h2>${esc(meta.label)}</h2><p>${esc(shortDetail[state])}</p></div></div>
-            <div class="c-step ${running ? "done" : ""}"><div class="c-num">3</div><div><h2>Подключение</h2><p>Tailscale · LAN</p></div></div>
-            <div class="c-step ${running ? "current" : ""}"><div class="c-num">4</div><div><h2>Готов к работе</h2><p>${running ? "Можно подключаться" : "После запуска"}</p></div></div>
+            <div class="c-step done"><div class="c-num">1</div><div><h2>Runtime</h2></div></div>
+            <div class="c-step current ${running ? "done" : ""}"><div class="c-num">2</div><div><h2>${esc(meta.label)}</h2></div></div>
+            <div class="c-step ${running ? "current" : ""}"><div class="c-num">3</div><div><h2>Доступ</h2></div></div>
           </div>
 
-          <button class="c-disclosure" data-action="toggle-c" aria-expanded="${cOpen}">Адреса ${icons.chevron}</button>
+          <button class="c-disclosure" data-action="toggle-c" aria-expanded="${cOpen}">Адрес ${icons.chevron}</button>
           <div class="c-drawer ${cOpen ? "open" : ""}">
             <div class="c-drawer-row"><small>Tailscale</small><code class="mono">${tailscale}</code></div>
             <div class="c-drawer-row"><small>Локальная сеть</small><code class="mono">${lan}</code></div>
