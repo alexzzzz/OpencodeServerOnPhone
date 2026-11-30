@@ -293,17 +293,23 @@
       return `<span class="pill ${meta.tone}"><span class="dot"></span>${esc(meta.label)}</span>`;
     }
 
-    function primaryButton(meta, extra = "") {
+    function primaryButton(meta, extra = "", compact = false) {
       const disabled = ["starting", "stopping", "updating"].includes(state);
       const danger = ["running", "update-available", "restart-required"].includes(state);
       const action = state === "restart-required" ? "restart" : danger ? "stop" : "start";
       const icon = danger ? icons.stop : state === "restart-required" ? icons.refresh : icons.play;
-      return `<button class="primary ${danger ? "danger" : ""}" data-action="${action}" ${disabled ? "disabled" : ""} ${extra}>${icon}${esc(meta.action)}</button>`;
+      const compactLabels = {
+        stopped: "Запустить", starting: "Запуск…", running: "Остановить", stopping: "Остановка…",
+        error: "Повторить", "update-available": "Остановить", updating: "Обновление…", "restart-required": "Перезапустить"
+      };
+      const label = compact ? compactLabels[state] : meta.action;
+      return `<button class="primary ${danger ? "danger" : ""}" data-action="${action}" ${disabled ? "disabled" : ""} ${extra}>${icon}${esc(label)}</button>`;
     }
 
-    function updateButton(meta, className = "secondary") {
+    function updateButton(meta, className = "secondary", compact = false) {
       const disabled = ["starting", "stopping", "updating"].includes(state) || state === "restart-required";
-      return `<button class="${className}" data-action="update" ${disabled ? "disabled" : ""}>${icons.refresh}${state === "update-available" ? "Установить обновление" : "Проверить обновление"}</button>`;
+      const label = compact ? "Обновить" : state === "update-available" ? "Установить обновление" : "Проверить обновление";
+      return `<button class="${className}" data-action="update" ${disabled ? "disabled" : ""}>${icons.refresh}${label}</button>`;
     }
 
     function variantA(meta) {
@@ -416,22 +422,25 @@ uptime  : 00:12:48</pre>
 
     function variantC(meta) {
       const running = ["running", "update-available", "restart-required"].includes(state);
-      const done = ["running", "update-available", "restart-required"].includes(state);
+      const shortDetail = {
+        stopped: "Выключен", starting: "Загрузка…", running: "0.0.0.0:4096", stopping: "Остановка…",
+        error: "Ошибка", "update-available": "Новая версия", updating: "Скачивание…", "restart-required": "Установлена"
+      };
       return `
         <section class="screen c">
           <header class="c-header">
-            <div><p class="eyebrow">Мастер управления</p><h1>Сервер</h1></div>
+            <div><p class="eyebrow">Управление</p><h1>Сервер</h1></div>
             ${badge(meta)}
           </header>
 
           <div class="c-timeline">
-            <div class="c-step done"><div class="c-num">1</div><div><h2>Runtime установлен</h2><p>Загрузчик и библиотеки внутри приложения</p></div></div>
-            <div class="c-step current ${running ? "done" : ""}"><div class="c-num">2</div><div><h2>${esc(meta.label)}</h2><p>${esc(meta.detail)}</p></div></div>
-            <div class="c-step ${running ? "done" : ""}"><div class="c-num">3</div><div><h2>Подключение</h2><p>Tailscale · LAN · localhost</p></div></div>
-            <div class="c-step ${running ? "current" : ""}"><div class="c-num">4</div><div><h2>Готов к работе</h2><p>${running ? "Клиенты могут подключаться" : "После запуска сервера"}</p></div></div>
+            <div class="c-step done"><div class="c-num">1</div><div><h2>Runtime готов</h2><p>в приложении</p></div></div>
+            <div class="c-step current ${running ? "done" : ""}"><div class="c-num">2</div><div><h2>${esc(meta.label)}</h2><p>${esc(shortDetail[state])}</p></div></div>
+            <div class="c-step ${running ? "done" : ""}"><div class="c-num">3</div><div><h2>Подключение</h2><p>Tailscale · LAN</p></div></div>
+            <div class="c-step ${running ? "current" : ""}"><div class="c-num">4</div><div><h2>Готов к работе</h2><p>${running ? "Можно подключаться" : "После запуска"}</p></div></div>
           </div>
 
-          <button class="c-disclosure" data-action="toggle-c" aria-expanded="${cOpen}">Адреса и доступ ${icons.chevron}</button>
+          <button class="c-disclosure" data-action="toggle-c" aria-expanded="${cOpen}">Адреса ${icons.chevron}</button>
           <div class="c-drawer ${cOpen ? "open" : ""}">
             <div class="c-drawer-row"><small>Tailscale</small><code class="mono">${tailscale}</code></div>
             <div class="c-drawer-row"><small>Локальная сеть</small><code class="mono">${lan}</code></div>
@@ -439,9 +448,8 @@ uptime  : 00:12:48</pre>
           </div>
 
           <div class="c-sheet">
-            <p class="c-sheet-kicker">${esc(meta.hint)}</p>
-            ${primaryButton(meta)}
-            ${updateButton(meta)}
+            ${primaryButton(meta, "", true)}
+            ${updateButton(meta, "secondary", true)}
           </div>
         </section>`;
     }
