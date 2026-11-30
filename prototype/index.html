@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>PROTOTYPE — Phone server control</title>
+  <style>
+    :root {
+      --ink: #171717;
+      --muted: #475569;
+      --line: #e5e7eb;
+      --paper: #ffffff;
+      --canvas: #e8ecf0;
+      --gold: #a16207;
+      --gold-soft: #fff7e6;
+      --ok: #15803d;
+      --ok-soft: #ecfdf3;
+      --bad: #b91c1c;
+      --bad-soft: #fef2f2;
+      --busy: #1d4ed8;
+      --busy-soft: #eff6ff;
+      --radius: 22px;
+      --shadow: 0 18px 50px rgba(23, 23, 23, .10);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Work Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+    button:focus-visible, summary:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+    button:active { transform: translateY(1px); }
+    svg { width: 20px; height: 20px; flex: 0 0 auto; }
+    h1, h2, p { margin: 0; }
+    .app {
+      width: min(100%, 430px);
+      min-height: 100dvh;
+      margin: 0 auto;
+      background: var(--paper);
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .screen { min-height: 100dvh; padding: 28px 22px 112px; }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .icon-button {
+      width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 15px;
+      background: #fff; display: grid; place-items: center;
+    }
+    .primary {
+      min-height: 56px; border: 0; border-radius: 17px; padding: 0 22px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      background: var(--ink); color: #fff; font-weight: 700;
+    }
+    .primary.danger { background: #7f1d1d; }
+    .primary:disabled { opacity: .5; cursor: default; }
+    .secondary {
+      min-height: 48px; border: 1px solid var(--line); border-radius: 15px; padding: 0 17px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      background: #fff; font-weight: 650;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px;
+      border-radius: 999px; font-size: 12px; font-weight: 700; background: #f3f4f6; color: var(--muted);
+    }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.bad { background: var(--bad-soft); color: var(--bad); }
+    .pill.busy { background: var(--busy-soft); color: var(--busy); }
+    .pill.warn { background: var(--gold-soft); color: var(--gold); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    /* Variant A — one calm hero card */
+    .a { background: linear-gradient(180deg, #fff 0%, #fbfbfa 100%); }
+    .a-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 28px; }
+    .a-header h1 { font-size: 30px; letter-spacing: -.04em; margin-top: 5px; }
+    .version { border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px; font-size: 12px; color: var(--muted); }
+    .a-hero {
+      border: 1px solid var(--line); border-radius: var(--radius); padding: 24px;
+      display: flex; align-items: center; gap: 18px; background: #fff;
+    }
+    .a-hero.ok { border-color: #bbf7d0; background: var(--ok-soft); }
+    .a-hero.bad { border-color: #fecaca; background: var(--bad-soft); }
+    .a-hero.busy { border-color: #bfdbfe; background: var(--busy-soft); }
+    .a-hero.warn { border-color: #fde68a; background: var(--gold-soft); }
+    .a-hero-icon { width: 58px; height: 58px; border-radius: 18px; background: #fff; display: grid; place-items: center; border: 1px solid rgba(23,23,23,.06); }
+    .a-hero-icon svg { width: 28px; height: 28px; }
+    .a-hero h2 { font-size: 20px; letter-spacing: -.02em; }
+    .a-hero p { margin-top: 5px; color: var(--muted); font-size: 14px; }
+    .a-banner {
+      margin-top: 14px; border-radius: 16px; padding: 15px 16px; background: var(--gold-soft);
+      display: flex; align-items: center; gap: 12px; color: #854d0e;
+    }
+    .a-banner strong { display: block; font-size: 14px; }
+    .a-banner span { display: block; font-size: 12px; margin-top: 2px; color: #92400e; }
+    .a-section { margin-top: 28px; }
+    .a-section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 12px 4px; }
+    .a-address {
+      width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent;
+      display: flex; align-items: center; gap: 12px; padding: 15px 4px; text-align: left;
+    }
+    .a-address:last-child { border-bottom: 0; }
+    .a-address-main { flex: 1; min-width: 0; }
+    .a-address small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    .a-address code { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .a-address .copy { color: var(--muted); }
+    .a-credentials { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+    .a-credentials summary { list-style: none; cursor: pointer; padding: 16px; display: flex; justify-content: space-between; align-items: center; font-weight: 650; }
+    .a-credentials summary::-webkit-details-marker { display: none; }
+    .a-credentials[open] summary svg { transform: rotate(180deg); }
+    .a-creds-body { padding: 0 16px 16px; display: grid; gap: 10px; }
+    .a-creds-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .a-creds-line span { color: var(--muted); }
+    .a-footer {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 430px);
+      padding: 16px 22px calc(20px + env(safe-area-inset-bottom));
+      background: rgba(255,255,255,.94); border-top: 1px solid var(--line); backdrop-filter: blur(14px);
+      display: flex; gap: 10px; z-index: 10;
+    }
+    .a-footer .primary { flex: 1; }
+
+    /* Variant B — compact console */
+    .b { background: #101214; color: #e7e9ea; padding-top: 22px; }
+    .b-header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .b-logo { width: 42px; height: 42px; border-radius: 12px; background: #fbbf24; color: #111; display: grid; place-items: center; font-weight: 900; letter-spacing: -.06em; }
+    .b-header h1 { font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
+    .b-header p { color: #8b949e; font-size: 11px; margin-top: 3px; }
+    .b-header .icon-button { margin-left: auto; background: #181b1e; border-color: #2b3035; color: #e7e9ea; }
+    .b-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #181b1e; border: 1px solid #2b3035; border-radius: 13px; }
+    .b-tab { min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: #8b949e; font-size: 13px; font-weight: 650; }
+    .b-tab.active { background: #2b3035; color: #fff; }
+    .b-panel { margin-top: 18px; }
+    .b-console { border: 1px solid #2b3035; border-radius: 16px; overflow: hidden; background: #0b0d0f; }
+    .b-console-bar { display: flex; align-items: center; gap: 6px; padding: 11px 13px; border-bottom: 1px solid #2b3035; color: #6f7882; font-size: 11px; }
+    .b-console-bar i { width: 8px; height: 8px; border-radius: 50%; background: #3b424a; }
+    .b-console pre { margin: 0; padding: 18px 15px; font-size: 12px; line-height: 1.85; color: #cbd5e1; white-space: pre-wrap; }
+    .b-key { color: #7dd3fc; }
+    .b-val-ok { color: #86efac; }
+    .b-val-bad { color: #fca5a5; }
+    .b-val-warn { color: #fcd34d; }
+    .b-caption { color: #8b949e; font-size: 12px; line-height: 1.55; margin: 14px 4px 0; }
+    .b-actions { display: grid; gap: 9px; margin-top: 20px; }
+    .b-action { min-height: 52px; border-radius: 14px; border: 1px solid #2b3035; background: #181b1e; color: #e7e9ea; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-align: left; font-weight: 650; }
+    .b-action.primary-b { background: #fbbf24; color: #111; border-color: #fbbf24; justify-content: center; font-size: 15px; }
+    .b-action small { margin-left: auto; color: #8b949e; font-size: 11px; font-weight: 500; }
+    .b-action.primary-b small { color: #713f12; }
+    .b-chip-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+    .b-chip { border: 1px solid #2b3035; border-radius: 999px; padding: 8px 10px; font-size: 11px; color: #cbd5e1; background: #15181b; }
+    .b-list { display: grid; gap: 10px; }
+    .b-list-row { border: 1px solid #2b3035; border-radius: 14px; padding: 14px; background: #15181b; }
+    .b-list-row small { color: #8b949e; display: block; margin-bottom: 6px; }
+    .b-list-row code { font-size: 12px; color: #e7e9ea; word-break: break-all; }
+    .b-log { border: 1px solid #2b3035; border-radius: 14px; background: #0b0d0f; padding: 15px; font-size: 12px; line-height: 1.9; color: #9ca3af; }
+    .b-log span { color: #86efac; }
+
+    /* Variant C — timeline and bottom sheet */
+    .c { background: #f7f5f0; padding-top: 30px; }
+    .c-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 30px; }
+    .c-header h1 { font-size: 34px; letter-spacing: -.055em; margin-top: 5px; }
+    .c-timeline { display: grid; gap: 0; margin: 0 4px; }
+    .c-step { display: grid; grid-template-columns: 38px 1fr; gap: 14px; min-height: 78px; position: relative; }
+    .c-step:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 38px; bottom: 0; width: 2px; background: #ddd8ce; }
+    .c-step.done:not(:last-child)::after { background: #a16207; }
+    .c-num { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ddd8ce; background: #f7f5f0; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #78716c; z-index: 1; }
+    .c-step.done .c-num { background: #a16207; border-color: #a16207; color: #fff; }
+    .c-step.current .c-num { border-color: #a16207; color: #a16207; box-shadow: 0 0 0 5px #fef3c7; }
+    .c-step h2 { font-size: 16px; margin-top: 2px; }
+    .c-step p { color: #78716c; font-size: 12px; margin-top: 5px; line-height: 1.45; }
+    .c-disclosure { width: 100%; margin-top: 6px; border: 1px solid #e2ddd3; border-radius: 16px; background: #fff; padding: 16px; display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+    .c-disclosure svg { transition: transform .18s ease; }
+    .c-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
+    .c-drawer { display: none; margin-top: 8px; border: 1px solid #e2ddd3; border-radius: 16px; background: #fff; padding: 4px 16px; }
+    .c-drawer.open { display: grid; }
+    .c-drawer-row { padding: 13px 0; border-bottom: 1px solid #f0ede7; }
+    .c-drawer-row:last-child { border-bottom: 0; }
+    .c-drawer-row small { display: block; color: #78716c; font-size: 11px; margin-bottom: 5px; }
+    .c-drawer-row code { font-size: 12px; word-break: break-all; }
+    .c-sheet {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 430px);
+      background: #fff; border-radius: 26px 26px 0 0; border-top: 1px solid #e7e2d9;
+      padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); box-shadow: 0 -14px 40px rgba(55,45,25,.08); z-index: 10;
+    }
+    .c-sheet-kicker { color: #78716c; font-size: 12px; margin-bottom: 12px; }
+    .c-sheet .primary { width: 100%; background: #a16207; }
+    .c-sheet .secondary { width: 100%; margin-top: 8px; border-color: #e7e2d9; }
+
+    /* Prototype-only controls */
+    .prototype-tools {
+      position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      z-index: 100; width: min(calc(100% - 24px), 406px); font-size: 12px;
+    }
+    .prototype-tools summary {
+      list-style: none; cursor: pointer; margin-left: auto; width: fit-content; border-radius: 999px;
+      padding: 8px 12px; background: #111827; color: #fff; font-weight: 800; letter-spacing: .06em;
+      box-shadow: 0 8px 24px rgba(0,0,0,.22); border: 1px solid #374151;
+    }
+    .prototype-tools summary::-webkit-details-marker { display: none; }
+    .prototype-tools[open] summary { border-radius: 14px 14px 0 0; }
+    .prototype-panel { margin-top: 6px; border-radius: 16px; background: #111827; color: #fff; padding: 12px; box-shadow: 0 14px 34px rgba(0,0,0,.25); }
+    .prototype-panel p { color: #9ca3af; font-size: 11px; margin-bottom: 9px; line-height: 1.45; }
+    .prototype-states { display: flex; flex-wrap: wrap; gap: 6px; }
+    .prototype-states button { min-height: 34px; border: 1px solid #374151; border-radius: 9px; background: #1f2937; color: #e5e7eb; padding: 0 9px; font-size: 11px; }
+    .prototype-states button.active { background: #fbbf24; border-color: #fbbf24; color: #111827; font-weight: 800; }
+    .switcher {
+      position: fixed; bottom: calc(12px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      z-index: 120; display: flex; align-items: center; gap: 4px; padding: 5px;
+      border-radius: 999px; background: #111827; color: #fff; border: 1px solid #374151;
+      box-shadow: 0 14px 34px rgba(0,0,0,.28);
+    }
+    .switcher button { width: 42px; height: 42px; border: 0; border-radius: 50%; background: transparent; color: #fff; display: grid; place-items: center; }
+    .switcher button:hover { background: #1f2937; }
+    .switcher-label { min-width: 156px; text-align: center; font-size: 12px; font-weight: 750; padding: 0 6px; }
+    .switcher-label small { display: block; color: #9ca3af; font-size: 10px; font-weight: 500; margin-top: 1px; }
+
+    @media (max-width: 370px) {
+      .screen { padding-left: 17px; padding-right: 17px; }
+      .a-hero { padding: 19px; gap: 14px; }
+      .a-hero-icon { width: 50px; height: 50px; }
+      .switcher-label { min-width: 140px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main id="app" class="app" aria-live="polite"></main>
+
+  <details class="prototype-tools">
+    <summary>PROTOTYPE</summary>
+    <div class="prototype-panel">
+      <p>Это выброшенный UI-прототип. Переключайте варианты стрелками внизу, состояния — здесь. Ничего не сохраняется.</p>
+      <div id="prototype-states" class="prototype-states"></div>
+    </div>
+  </details>
+
+  <nav class="switcher" aria-label="Варианты прототипа">
+    <button type="button" data-variant-dir="-1" aria-label="Предыдущий вариант">←</button>
+    <div class="switcher-label" id="switcher-label"></div>
+    <button type="button" data-variant-dir="1" aria-label="Следующий вариант">→</button>
+  </nav>
+
+  <script>
+    const icons = {
+      server: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg>',
+      play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.52.85l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>',
+      stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+      refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.55-2.6L20 8M4 16l2.35 2.6A7 7 0 0 0 17.9 16"/></svg>',
+      copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg>',
+      chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+      alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.7 2.5 17.2A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.8L13.7 3.7a2 2 0 0 0-3.4 0Z"/></svg>',
+      link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"/></svg>'
+    };
+
+    const variantNames = { A: "Hero card", B: "Console", C: "Timeline sheet" };
+    const states = {
+      stopped: { label: "Остановлен", raw: "stopped", tone: "", detail: "Сервер выключен", action: "Запустить сервер", hint: "Можно подключаться после запуска" },
+      starting: { label: "Запускается", raw: "starting", tone: "busy", detail: "Загрузка runtime bundle", action: "Запуск…", hint: "Проверяем загрузчик и порт 4096" },
+      running: { label: "Работает", raw: "running", tone: "ok", detail: "0.0.0.0:4096 · v2.4.3", action: "Остановить сервер", hint: "Доступен по Tailscale и в локальной сети" },
+      stopping: { label: "Останавливается", raw: "stopping", tone: "busy", detail: "Завершаем процессы", action: "Остановка…", hint: "Закрываем соединения" },
+      error: { label: "Ошибка запуска", raw: "error", tone: "bad", detail: "loader: exit code 1", action: "Попробовать снова", hint: "Сервер не поднялся" },
+      "update-available": { label: "Доступно обновление", raw: "update-available", tone: "warn", detail: "v2.4.3 → v2.4.4", action: "Остановить сервер", hint: "Новая версия готова к установке" },
+      updating: { label: "Обновление", raw: "updating", tone: "busy", detail: "Скачивание ELF", action: "Обновление…", hint: "Не закрывайте приложение" },
+      "restart-required": { label: "Нужен рестарт", raw: "restart-required", tone: "warn", detail: "v2.4.4 установлена", action: "Перезапустить сервер", hint: "Чтобы применить новую версию" }
+    };
+    const stateOrder = Object.keys(states);
+    const params = new URLSearchParams(location.search);
+    let variant = (params.get("variant") || "A").toUpperCase();
+    if (!variantNames[variant]) variant = "A";
+    let state = params.get("state") || "stopped";
+    if (!states[state]) state = "stopped";
+    let progress = 0;
+    let credentialsOpen = false;
+    let cOpen = false;
+    let bTab = "status";
+    const app = document.getElementById("app");
+
+    const tailscale = "phone.bunny-kingsnake.ts.net:4096";
+    const lan = "192.168.15.188:4096";
+    const local = "127.0.0.1:4096";
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    function badge(meta) {
+      return `<span class="pill ${meta.tone}"><span class="dot"></span>${esc(meta.label)}</span>`;
+    }
+
+    function primaryButton(meta, extra = "") {
+      const disabled = ["starting", "stopping", "updating"].includes(state);
+      const danger = ["running", "update-available", "restart-required"].includes(state);
+      const action = state === "restart-required" ? "restart" : danger ? "stop" : "start";
+      const icon = danger ? icons.stop : state === "restart-required" ? icons.refresh : icons.play;
+      return `<button class="primary ${danger ? "danger" : ""}" data-action="${action}" ${disabled ? "disabled" : ""} ${extra}>${icon}${esc(meta.action)}</button>`;
+    }
+
+    function updateButton(meta, className = "secondary") {
+      const disabled = ["starting", "stopping", "updating"].includes(state) || state === "restart-required";
+      return `<button class="${className}" data-action="update" ${disabled ? "disabled" : ""}>${icons.refresh}${state === "update-available" ? "Установить обновление" : "Проверить обновление"}</button>`;
+    }
+
+    function variantA(meta) {
+      return `
+        <section class="screen a">
+          <header class="a-header">
+            <div><p class="eyebrow">Phone server</p><h1>OpenCode</h1></div>
+            <span class="version mono">v${state === "restart-required" ? "2.4.4" : "2.4.3"}</span>
+          </header>
+
+          <div class="a-hero ${meta.tone}">
+            <div class="a-hero-icon">${icons.server}</div>
+            <div><h2>${esc(meta.label)}</h2><p>${esc(meta.detail)}</p></div>
+          </div>
+
+          ${state === "update-available" ? `<div class="a-banner">${icons.alert}<div><strong>Доступна v2.4.4</strong><span>121 МиБ · только ELF · библиотеки уже в приложении</span></div></div>` : ""}
+          ${state === "restart-required" ? `<div class="a-banner">${icons.refresh}<div><strong>v2.4.4 установлена</strong><span>Сервер не перезапущен автоматически</span></div></div>` : ""}
+
+          <div class="a-section">
+            <h2>Подключение</h2>
+            <button class="a-address" data-action="copy" data-copy="http://${tailscale}">
+              <div class="a-address-main"><small>Tailscale · основной</small><code class="mono">${tailscale}</code></div>
+              <span class="copy">${icons.copy}</span>
+            </button>
+            <button class="a-address" data-action="copy" data-copy="http://${lan}">
+              <div class="a-address-main"><small>Локальная сеть</small><code class="mono">${lan}</code></div>
+              <span class="copy">${icons.copy}</span>
+            </button>
+            <button class="a-address" data-action="copy" data-copy="http://${local}">
+              <div class="a-address-main"><small>На телефоне</small><code class="mono">${local}</code></div>
+              <span class="copy">${icons.copy}</span>
+            </button>
+          </div>
+
+          <div class="a-section">
+            <h2>Доступ</h2>
+            <details class="a-credentials" ${credentialsOpen ? "open" : ""}>
+              <summary>Логин и пароль ${icons.chevron}</summary>
+              <div class="a-creds-body">
+                <div class="a-creds-line"><span>Логин</span><code class="mono">opencode</code></div>
+                <div class="a-creds-line"><span>Пароль</span><code class="mono">opencode</code></div>
+                <button class="secondary" data-action="copy-pair">${icons.copy}Скопировать пару</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="a-footer">${primaryButton(meta)}${updateButton(meta)}</div>
+        </section>`;
+    }
+
+    function variantB(meta) {
+      const statusColor = meta.tone === "ok" ? "b-val-ok" : meta.tone === "bad" ? "b-val-bad" : meta.tone === "warn" ? "b-val-warn" : "";
+      const action = state === "restart-required" ? "restart" : ["running", "update-available"].includes(state) ? "stop" : "start";
+      const disabled = ["starting", "stopping", "updating"].includes(state);
+      const actionLabel = meta.action;
+      const panel = bTab === "network" ? `
+        <div class="b-list">
+          <div class="b-list-row"><small>Tailscale · основной</small><code>${tailscale}</code></div>
+          <div class="b-list-row"><small>LAN · secondary</small><code>${lan}</code></div>
+          <div class="b-list-row"><small>Loopback · на телефоне</small><code>${local}</code></div>
+          <div class="b-list-row"><small>Basic auth</small><code>opencode / opencode</code></div>
+        </div>
+        <div class="b-chip-row"><span class="b-chip">tailnet ✓</span><span class="b-chip">wifi ✓</span><span class="b-chip">localhost ✓</span></div>
+        <p class="b-caption">Показывайте клиентам стабильный Tailscale-адрес. Ручной ввод LAN-IP создаёт отдельный persistence ID в мобильном приложении.</p>
+      ` : bTab === "log" ? `
+        <div class="b-log">
+          <div><span>12:41:03</span> loader loaded · musl 1.2.6</div>
+          <div><span>12:41:03</span> bundle verified · sha256 ok</div>
+          <div><span>12:41:04</span> server listening on 0.0.0.0:4096</div>
+          <div><span>12:41:04</span> auth enabled · user=opencode</div>
+          <div><span>12:41:09</span> client connected · tailnet</div>
+        </div>
+        <p class="b-caption">В журнале только факты запуска и ошибки. Полные логи OpenCode остаются в Server store.</p>
+      ` : `
+        <div class="b-console">
+          <div class="b-console-bar"><i></i><i></i><i></i><span class="mono">status — phone</span></div>
+          <pre class="mono">$ opencode status
+state   : <span class="${statusColor}">${esc(meta.raw)}</span>
+bind    : 0.0.0.0:4096
+version : ${state === "restart-required" ? "2.4.4" : "2.4.3"}
+uptime  : 00:12:48</pre>
+        </div>
+        ${state === "update-available" ? `<p class="b-caption">UPDATE AVAILABLE · 2.4.3 → 2.4.4 · 121 MiB</p>` : ""}
+        ${state === "restart-required" ? `<p class="b-caption">RESTART REQUIRED · 2.4.4 installed, process still on 2.4.3</p>` : ""}
+        ${state === "error" ? `<p class="b-caption">loader exited with code 1. Previous version is still available for rollback.</p>` : ""}
+        <div class="b-chip-row"><span class="b-chip">${esc(meta.label)}</span><span class="b-chip">runtime: apk</span><span class="b-chip">rollback: 1 version</span></div>
+      `;
+
+      return `
+        <section class="screen b">
+          <header class="b-header">
+            <div class="b-logo">OC</div>
+            <div><h1 class="mono">control://phone</h1><p>без shell · v2.4.3</p></div>
+            <button class="icon-button" data-action="update" aria-label="Проверить обновление">${icons.refresh}</button>
+          </header>
+
+          <nav class="b-tabs" aria-label="Разделы">
+            ${[["status","Статус"],["network","Сеть"],["log","Журнал"]].map(([key,label]) => `<button class="b-tab ${bTab === key ? "active" : ""}" data-b-tab="${key}">${label}</button>`).join("")}
+          </nav>
+
+          <div class="b-panel">${panel}</div>
+
+          <div class="b-actions">
+            <button class="b-action primary-b" data-action="${action}" ${disabled ? "disabled" : ""}>${meta.action}</button>
+            <button class="b-action" data-action="copy-pair">${icons.link}Скопировать адрес и доступ<small>pair</small></button>
+            ${state === "restart-required" ? `<button class="b-action" data-action="rollback">${icons.refresh}Вернуть прошлую версию<small>2.4.3</small></button>` : ""}
+          </div>
+        </section>`;
+    }
+
+    function variantC(meta) {
+      const running = ["running", "update-available", "restart-required"].includes(state);
+      const done = ["running", "update-available", "restart-required"].includes(state);
+      return `
+        <section class="screen c">
+          <header class="c-header">
+            <div><p class="eyebrow">Мастер управления</p><h1>Сервер</h1></div>
+            ${badge(meta)}
+          </header>
+
+          <div class="c-timeline">
+            <div class="c-step done"><div class="c-num">1</div><div><h2>Runtime установлен</h2><p>Загрузчик и библиотеки внутри приложения</p></div></div>
+            <div class="c-step current ${running ? "done" : ""}"><div class="c-num">2</div><div><h2>${esc(meta.label)}</h2><p>${esc(meta.detail)}</p></div></div>
+            <div class="c-step ${running ? "done" : ""}"><div class="c-num">3</div><div><h2>Подключение</h2><p>Tailscale · LAN · localhost</p></div></div>
+            <div class="c-step ${running ? "current" : ""}"><div class="c-num">4</div><div><h2>Готов к работе</h2><p>${running ? "Клиенты могут подключаться" : "После запуска сервера"}</p></div></div>
+          </div>
+
+          <button class="c-disclosure" data-action="toggle-c" aria-expanded="${cOpen}">Адреса и доступ ${icons.chevron}</button>
+          <div class="c-drawer ${cOpen ? "open" : ""}">
+            <div class="c-drawer-row"><small>Tailscale</small><code class="mono">${tailscale}</code></div>
+            <div class="c-drawer-row"><small>Локальная сеть</small><code class="mono">${lan}</code></div>
+            <div class="c-drawer-row"><small>Логин / пароль</small><code class="mono">opencode / opencode</code></div>
+          </div>
+
+          <div class="c-sheet">
+            <p class="c-sheet-kicker">${esc(meta.hint)}</p>
+            ${primaryButton(meta)}
+            ${updateButton(meta)}
+          </div>
+        </section>`;
+    }
+
+    function renderStateButtons() {
+      document.getElementById("prototype-states").innerHTML = stateOrder.map(key =>
+        `<button type="button" data-demo-state="${key}" class="${key === state ? "active" : ""}">${esc(states[key].label)}</button>`
+      ).join("");
+    }
+
+    function render() {
+      const meta = states[state];
+      app.innerHTML = variant === "B" ? variantB(meta) : variant === "C" ? variantC(meta) : variantA(meta);
+      document.getElementById("switcher-label").innerHTML = `${variant} (${variantNames[variant]})<small>← → переключить</small>`;
+      renderStateButtons();
+      document.querySelectorAll("details.prototype-tools").forEach(el => el.open = false);
+    }
+
+    function setVariant(next) {
+      variant = next;
+      const url = new URL(location.href);
+      url.searchParams.set("variant", variant);
+      history.replaceState(null, "", url);
+      render();
+    }
+
+    function setState(next) {
+      state = next;
+      const url = new URL(location.href);
+      url.searchParams.set("state", state);
+      history.replaceState(null, "", url);
+      render();
+    }
+
+    async function copyText(text, button) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const old = button.innerHTML;
+        button.innerHTML = `${icons.copy}Скопировано`;
+        setTimeout(() => button.innerHTML = old, 1100);
+      } catch (_) {
+        const old = button.innerHTML;
+        button.textContent = text;
+        setTimeout(() => button.innerHTML = old, 1600);
+      }
+    }
+
+    document.addEventListener("click", async (event) => {
+      const variantButton = event.target.closest("[data-variant-dir]");
+      if (variantButton) {
+        const keys = Object.keys(variantNames);
+        const index = keys.indexOf(variant);
+        setVariant(keys[(index + Number(variantButton.dataset.variantDir) + keys.length) % keys.length]);
+        return;
+      }
+
+      const demoButton = event.target.closest("[data-demo-state]");
+      if (demoButton) { setState(demoButton.dataset.demoState); return; }
+
+      const tabButton = event.target.closest("[data-b-tab]");
+      if (tabButton) { bTab = tabButton.dataset.bTab; render(); return; }
+
+      const button = event.target.closest("[data-action]");
+      if (!button || button.disabled) return;
+      const action = button.dataset.action;
+
+      if (action === "start") {
+        setState("starting");
+        setTimeout(() => setState("running"), 850);
+      } else if (action === "stop") {
+        setState("stopping");
+        setTimeout(() => setState("stopped"), 650);
+      } else if (action === "restart") {
+        setState("starting");
+        setTimeout(() => setState("running"), 850);
+      } else if (action === "update") {
+        progress = 0;
+        setState("updating");
+        const timer = setInterval(() => {
+          progress += 8 + Math.random() * 14;
+          if (progress >= 100) {
+            clearInterval(timer);
+            progress = 100;
+            setState("restart-required");
+          } else {
+            render();
+          }
+        }, 180);
+      } else if (action === "copy") {
+        copyText(button.dataset.copy, button);
+      } else if (action === "copy-pair") {
+        copyText(`http://${tailscale}\nopencode / opencode`, button);
+      } else if (action === "toggle-c") {
+        cOpen = !cOpen;
+        render();
+      } else if (action === "rollback") {
+        setState("stopped");
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.target.matches("input, textarea, [contenteditable='true']")) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        const keys = Object.keys(variantNames);
+        const index = keys.indexOf(variant);
+        const dir = event.key === "ArrowRight" ? 1 : -1;
+        setVariant(keys[(index + dir + keys.length) % keys.length]);
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
