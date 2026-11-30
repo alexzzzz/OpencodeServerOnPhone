@@ -97,6 +97,7 @@ public final class ServerController {
                 String line;
                 try {
                     while ((line = in.readLine()) != null) {
+                        Log.i(TAG, "srv: " + line);
                         synchronized (output) {
                             output.append(line).append('\n');
                             if (output.length() > 8192) {
