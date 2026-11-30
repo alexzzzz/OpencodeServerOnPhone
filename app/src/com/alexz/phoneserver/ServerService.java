@@ -34,17 +34,26 @@ public class ServerService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (!ServerController.isRunning()) {
-            ServerController.Result result = ServerController.start(getApplicationContext());
-            if (!result.ok) {
-                Log.e(TAG, "service start failed: " + result.message);
-                stopSelf();
-                return START_NOT_STICKY;
-            }
-        }
         acquireWakeLock();
-        startForeground(NOTIFICATION_ID, notification());
-        watchProcess();
+        // startForeground must be called immediately after startForegroundService;
+        // the actual process launch runs off the main thread.
+        startForeground(NOTIFICATION_ID, notification("Запуск OpenCode", "Подготовка сервера"));
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (!ServerController.isRunning()) {
+                    ServerController.Result result = ServerController.start(getApplicationContext());
+                    if (!result.ok) {
+                        Log.e(TAG, "service start failed: " + result.message);
+                        stopServer();
+                        return;
+                    }
+                }
+                startForeground(NOTIFICATION_ID, notification("OpenCode работает", "0.0.0.0:4096"));
+                watchProcess();
+            }
+        }, "phone-server-start").start();
         return START_NOT_STICKY;
     }
 
@@ -109,7 +118,7 @@ public class ServerService extends Service {
         }
     }
 
-    private Notification notification() {
+    private Notification notification(String title, String text) {
         Intent stop = new Intent(this, ControlReceiver.class).setAction(ControlReceiver.ACTION_STOP);
         PendingIntent stopIntent = PendingIntent.getBroadcast(
                 this, 0, stop, PendingIntent.FLAG_IMMUTABLE);
@@ -122,8 +131,8 @@ public class ServerService extends Service {
         }
         return builder
                 .setSmallIcon(R.drawable.ic_server)
-                .setContentTitle("OpenCode работает")
-                .setContentText("0.0.0.0:4096")
+                .setContentTitle(title)
+                .setContentText(text)
                 .setOngoing(true)
                 .setColor(Ui.ACCENT)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Остановить", stopIntent)

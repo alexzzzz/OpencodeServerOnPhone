@@ -228,13 +228,24 @@ public class MainActivity extends Activity {
         state = State.STARTING;
         render();
         ServerService.start(this);
+        pollStart(0);
+    }
+
+    private void pollStart(final int attempts) {
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                state = ServerController.isRunning() ? State.RUNNING : State.ERROR;
-                render();
+                if (ServerController.isRunning()) {
+                    state = State.RUNNING;
+                    render();
+                } else if (attempts >= 20) {
+                    state = State.ERROR;
+                    render();
+                } else {
+                    pollStart(attempts + 1);
+                }
             }
-        }, 5000);
+        }, 250);
     }
 
     private void onUpdate() {
