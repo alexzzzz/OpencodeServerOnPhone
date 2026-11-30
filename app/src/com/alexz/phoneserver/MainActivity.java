@@ -80,13 +80,6 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
-        render();
-    }
-
     private void render() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
