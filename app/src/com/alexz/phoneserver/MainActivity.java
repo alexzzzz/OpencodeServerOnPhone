@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setBackgroundDrawable(Ui.rounded(Ui.BG, 0, this));
-        state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
+        state = ServerController.isRunning(MainActivity.this) ? State.RUNNING : State.STOPPED;
         render();
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 if (state != State.STARTING && state != State.STOPPING && state != State.UPDATING) {
-                    State actual = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
+                    State actual = ServerController.isRunning(MainActivity.this) ? State.RUNNING : State.STOPPED;
                     if (actual != state && hasWindowFocus()) {
                         state = actual;
                         render();
@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (ServerController.isRunning()) {
+                if (ServerController.isRunning(MainActivity.this)) {
                     state = State.RUNNING;
                     render();
                 } else if (attempts >= 20) {
@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this,
                             "Установлена " + after + " — нужен рестарт", Toast.LENGTH_LONG).show();
                 } else {
-                    state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
+                    state = ServerController.isRunning(MainActivity.this) ? State.RUNNING : State.STOPPED;
                 }
                 render();
             }

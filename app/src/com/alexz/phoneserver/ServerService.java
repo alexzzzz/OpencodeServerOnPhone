@@ -42,7 +42,7 @@ public class ServerService extends Service {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                if (!ServerController.isRunning()) {
+                if (!ServerController.isRunning(getApplicationContext())) {
                     ServerController.Result result = ServerController.start(getApplicationContext());
                     if (!result.ok) {
                         Log.e(TAG, "service start failed: " + result.message);
@@ -73,7 +73,7 @@ public class ServerService extends Service {
             @Override
             public void run() {
                 try {
-                    ServerController.waitForExit();
+                    ServerController.waitForExit(getApplicationContext());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
@@ -87,7 +87,7 @@ public class ServerService extends Service {
     }
 
     private void stopServer() {
-        ServerController.stop();
+        ServerController.stop(getApplicationContext());
         releaseWakeLock();
         stopForeground(true);
         stopSelf();

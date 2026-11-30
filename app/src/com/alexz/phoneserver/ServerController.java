@@ -3,20 +3,17 @@ package com.alexz.phoneserver;
 import android.content.Context;
 import android.util.Log;
 
-import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
 
-/** Starts and stops the OpenCode ELF with the loader bundled in the APK. */
+/** Controls the root-owned server through the APatch daemon's command files. */
 public final class ServerController {
 
     private static final String TAG = "PhoneServer";
     private static final String PREFS = "phoneserver";
     private static final String DEFAULT_VERSION = "2.4.3";
     private static final String PASSWORD = "opencode";
-
-    private static Process process;
 
     private ServerController() {
     }
@@ -36,7 +33,6 @@ public final class ServerController {
                 .getString("active_version", DEFAULT_VERSION);
     }
 
-    /** Directory where the updater places versioned ELF bundles. */
     public static File bundleDir(Context c) {
         return new File(c.getFilesDir(), "server/" + activeVersion(c));
     }
@@ -45,20 +41,30 @@ public final class ServerController {
         return new File(bundleDir(c), "opencode");
     }
 
-    public static synchronized boolean isRunning() {
-        return process != null && process.isAlive();
+    private static File control(Context c) {
+        return new File(c.getFilesDir(), "control");
+    }
+
+    private static File status(Context c) {
+        return new File(c.getFilesDir(), "status");
+    }
+
+    private static boolean daemonReady(Context c) {
+        return new File(c.getFilesDir(), "daemon.ready").exists();
+    }
+
+    public static synchronized boolean isRunning(Context c) {
+        String s = read(status(c));
+        return "running".equals(s) || "starting".equals(s);
     }
 
     public static synchronized Result start(Context c) {
-        if (isRunning()) {
-            return new Result(true, "already running");
-        }
-
         File elf = elfFile(c);
-        Log.i(TAG, "start requested, elf=" + elf.getAbsolutePath());
         if (!elf.exists()) {
-            Log.e(TAG, "ELF missing");
             return new Result(false, "ELF not installed at " + elf.getAbsolutePath());
+        }
+        if (!daemonReady(c)) {
+            return new Result(false, "root daemon is not available");
         }
 
         File home = new File(c.getFilesDir(), "home");
@@ -67,98 +73,93 @@ public final class ServerController {
         tmp.mkdirs();
 
         String libDir = c.getApplicationInfo().nativeLibraryDir;
-        // The installer only extracts files whose names end in .so. The dynamic
-        // linker needs the exact SONAMEs, so stage them under filesDir.
         copyIfMissing(new File(libDir, "libstdc.so"), new File(bundleDir(c), "libstdc++.so.6"));
         copyIfMissing(new File(libDir, "libgcc.so"), new File(bundleDir(c), "libgcc_s.so.1"));
 
-        ProcessBuilder pb;
-        if (new File("/system/bin/su").exists()) {
-            File pid = new File(c.getFilesDir(), "server.pid");
-            String command = "echo $$ > " + quote(pid.getAbsolutePath()) + "; exec "
-                    + "HOME=" + quote(home.getAbsolutePath()) + " "
-                    + "TMPDIR=" + quote(tmp.getAbsolutePath()) + " "
-                    + "OPENCODE_PASSWORD=" + quote(PASSWORD) + " "
-                    + quote(libDir + "/libloader.so") + " --library-path "
-                    + quote(libDir + ":" + bundleDir(c).getAbsolutePath()) + " "
-                    + quote(elf.getAbsolutePath())
-                    + " serve --hostname 0.0.0.0 --port 4096";
-            pb = new ProcessBuilder("su", "-c", command);
-            Log.i(TAG, "using root shell");
-        } else {
-            pb = new ProcessBuilder(
-                    libDir + "/libloader.so",
-                    "--library-path", libDir + ":" + bundleDir(c).getAbsolutePath(),
-                    elf.getAbsolutePath(),
-                    "serve", "--hostname", "0.0.0.0", "--port", "4096");
-            pb.environment().put("HOME", home.getAbsolutePath());
-            pb.environment().put("TMPDIR", tmp.getAbsolutePath());
-            pb.environment().put("OPENCODE_PASSWORD", PASSWORD);
-        }
-        pb.redirectErrorStream(true);
+        String script = "#!/system/bin/sh\n"
+                + "export HOME=" + quote(home.getAbsolutePath()) + "\n"
+                + "export TMPDIR=" + quote(tmp.getAbsolutePath()) + "\n"
+                + "export OPENCODE_PASSWORD=" + quote(PASSWORD) + "\n"
+                + "exec " + quote(libDir + "/libloader.so")
+                + " --library-path " + quote(libDir + ":" + bundleDir(c).getAbsolutePath())
+                + " " + quote(elf.getAbsolutePath())
+                + " serve --hostname 0.0.0.0 --port 4096\n";
+        write(new File(c.getFilesDir(), "launch.sh"), script);
+        write(control(c), "start");
+        Log.i(TAG, "requested root daemon start");
 
-        final StringBuilder output = new StringBuilder();
-        try {
-            process = pb.start();
-            Log.i(TAG, "process started, pid approx; libDir=" + libDir);
-        } catch (IOException e) {
-            Log.e(TAG, "start failed", e);
-            return new Result(false, "start failed: " + e.getMessage());
-        }
-
-        Thread reader = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream()));
-                String line;
-                try {
-                    while ((line = in.readLine()) != null) {
-                        Log.i(TAG, "srv: " + line);
-                        synchronized (output) {
-                            output.append(line).append('\n');
-                            if (output.length() > 8192) {
-                                output.delete(0, output.length() - 8192);
-                            }
-                        }
-                    }
-                } catch (IOException ignored) {
-                }
-            }
-        });
-        reader.setDaemon(true);
-        reader.start();
-
-        long deadline = System.currentTimeMillis() + 5000;
+        long deadline = System.currentTimeMillis() + 10000;
         while (System.currentTimeMillis() < deadline) {
-            String text;
-            synchronized (output) {
-                text = output.toString();
-            }
-            if (text.contains("server listening on")) {
-                Log.i(TAG, "server listening");
+            String s = read(status(c));
+            if ("running".equals(s)) {
                 return new Result(true, "server listening on 0.0.0.0:4096");
             }
-            if (!process.isAlive()) {
-                Log.e(TAG, "exited early: " + text.trim());
-                return new Result(false, "exited: " + text.trim());
-            }
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
+            sleep(150);
         }
-        return new Result(false, "no startup line: " + output.toString().trim());
+        String log = read(new File(c.getFilesDir(), "server.log"));
+        return new Result(false, "daemon status=" + read(status(c)) + " log=" + log);
+    }
+
+    public static synchronized void stop(Context c) {
+        write(control(c), "stop");
+        long deadline = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < deadline) {
+            if ("stopped".equals(read(status(c)))) {
+                return;
+            }
+            sleep(150);
+        }
+    }
+
+    public static void waitForExit(Context c) throws InterruptedException {
+        while (isRunning(c)) {
+            Thread.sleep(500);
+        }
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static String quote(String value) {
         return "'" + value.replace("'", "'\\''") + "'";
     }
 
-    public static synchronized void waitForExit() throws InterruptedException {
-        if (process != null) {
-            process.waitFor();
+    private static String read(File file) {
+        if (!file.exists()) {
+            return "";
+        }
+        try {
+            byte[] data = new byte[(int) file.length()];
+            java.io.FileInputStream in = new java.io.FileInputStream(file);
+            try {
+                int n = in.read(data);
+                if (n < 0) {
+                    n = 0;
+                }
+                return new String(data, 0, n, "UTF-8").trim();
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static void write(File file, String value) {
+        try {
+            FileWriter out = new FileWriter(file, false);
+            try {
+                out.write(value);
+            } finally {
+                out.close();
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "cannot write " + file.getName(), e);
         }
     }
 
@@ -187,31 +188,5 @@ public final class ServerController {
             Log.e(TAG, "cannot stage " + to.getName(), e);
             throw new RuntimeException("cannot stage " + to.getName(), e);
         }
-    }
-
-    public static synchronized void stop() {
-        if (process == null) {
-            return;
-        }
-        if (new File("/system/bin/su").exists()) {
-            try {
-                Process killer = new ProcessBuilder("su", "-c", "pkill -f 'opencode serve --hostname 0.0.0.0 --port 4096'").start();
-                killer.waitFor(2000, java.util.concurrent.TimeUnit.MILLISECONDS);
-            } catch (Exception e) {
-                Log.e(TAG, "root stop failed: " + e);
-            }
-        }
-        Process doomed = process;
-        doomed.destroy();
-        try {
-            if (!doomed.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                doomed.destroyForcibly();
-                doomed.waitFor();
-            }
-        } catch (InterruptedException e) {
-            doomed.destroyForcibly();
-            Thread.currentThread().interrupt();
-        }
-        process = null;
     }
 }
