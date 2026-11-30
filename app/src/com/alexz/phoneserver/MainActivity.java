@@ -49,6 +49,23 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
         maybeShowSetup();
+        scheduleStateSync();
+    }
+
+    private void scheduleStateSync() {
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (state != State.STARTING && state != State.STOPPING && state != State.UPDATING) {
+                    State actual = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
+                    if (actual != state) {
+                        state = actual;
+                        render();
+                    }
+                }
+                scheduleStateSync();
+            }
+        }, 1000);
     }
 
     private void maybeShowSetup() {
