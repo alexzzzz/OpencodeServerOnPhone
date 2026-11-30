@@ -33,6 +33,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setBackgroundDrawable(Ui.rounded(Ui.BG, 0, this));
+        state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
+        render();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
         render();
     }
 
@@ -169,24 +177,29 @@ public class MainActivity extends Activity {
         if (state == State.RUNNING || state == State.UPDATE_AVAILABLE || state == State.RESTART_REQUIRED) {
             state = State.STOPPING;
             render();
-            handler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    state = State.STOPPED;
-                    render();
-                }
-            }, 600);
+            ServerController.stop();
+            state = State.STOPPED;
+            render();
             return;
         }
         state = State.STARTING;
         render();
-        handler.postDelayed(new Runnable() {
+        new Thread(new Runnable() {
             @Override
             public void run() {
-                state = State.RUNNING;
-                render();
+                final ServerController.Result result = ServerController.start(getApplicationContext());
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        state = result.ok ? State.RUNNING : State.ERROR;
+                        render();
+                        if (!result.ok) {
+                            Toast.makeText(MainActivity.this, result.message, Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
             }
-        }, 850);
+        }).start();
     }
 
     private void onUpdate() {

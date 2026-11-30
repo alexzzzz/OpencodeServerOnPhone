@@ -1,0 +1,24 @@
+package com.alexz.phoneserver;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Handles start/stop actions from the UI, the notification and shell tests. */
+public class ControlReceiver extends BroadcastReceiver {
+
+    public static final String ACTION_START = "com.alexz.phoneserver.START";
+    public static final String ACTION_STOP = "com.alexz.phoneserver.STOP";
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null || intent.getAction() == null) {
+            return;
+        }
+        if (ACTION_START.equals(intent.getAction())) {
+            ServerController.start(context.getApplicationContext());
+        } else if (ACTION_STOP.equals(intent.getAction())) {
+            ServerController.stop();
+        }
+    }
+}
