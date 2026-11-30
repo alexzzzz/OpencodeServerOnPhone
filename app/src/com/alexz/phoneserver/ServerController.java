@@ -1,6 +1,7 @@
 package com.alexz.phoneserver;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -10,6 +11,7 @@ import java.io.InputStreamReader;
 /** Starts and stops the OpenCode ELF with the loader bundled in the APK. */
 public final class ServerController {
 
+    private static final String TAG = "PhoneServer";
     private static final String VERSION = "2.4.3";
     private static final String PASSWORD = "opencode";
 
@@ -47,7 +49,9 @@ public final class ServerController {
         }
 
         File elf = elfFile(c);
+        Log.i(TAG, "start requested, elf=" + elf.getAbsolutePath());
         if (!elf.exists()) {
+            Log.e(TAG, "ELF missing");
             return new Result(false, "ELF not installed at " + elf.getAbsolutePath());
         }
 
@@ -57,6 +61,10 @@ public final class ServerController {
         tmp.mkdirs();
 
         String libDir = c.getApplicationInfo().nativeLibraryDir;
+        // The installer only extracts files whose names end in .so. The dynamic
+        // linker needs the exact SONAMEs, so stage them under filesDir.
+        copyIfMissing(new File(libDir, "libstdc.so"), new File(bundleDir(c), "libstdc++.so.6"));
+        copyIfMissing(new File(libDir, "libgcc.so"), new File(bundleDir(c), "libgcc_s.so.1"));
         ProcessBuilder pb = new ProcessBuilder(
                 libDir + "/libloader.so",
                 "--library-path", libDir + ":" + bundleDir(c).getAbsolutePath(),
@@ -70,7 +78,9 @@ public final class ServerController {
         final StringBuilder output = new StringBuilder();
         try {
             process = pb.start();
+            Log.i(TAG, "process started, pid approx; libDir=" + libDir);
         } catch (IOException e) {
+            Log.e(TAG, "start failed", e);
             return new Result(false, "start failed: " + e.getMessage());
         }
 
@@ -102,9 +112,11 @@ public final class ServerController {
                 text = output.toString();
             }
             if (text.contains("server listening on")) {
+                Log.i(TAG, "server listening");
                 return new Result(true, "server listening on 0.0.0.0:4096");
             }
             if (!process.isAlive()) {
+                Log.e(TAG, "exited early: " + text.trim());
                 return new Result(false, "exited: " + text.trim());
             }
             try {
@@ -115,6 +127,33 @@ public final class ServerController {
             }
         }
         return new Result(false, "no startup line: " + output.toString().trim());
+    }
+
+    private static void copyIfMissing(File from, File to) {
+        if (to.exists() || !from.exists()) {
+            return;
+        }
+        to.getParentFile().mkdirs();
+        try {
+            java.io.InputStream in = new java.io.FileInputStream(from);
+            try {
+                java.io.OutputStream out = new java.io.FileOutputStream(to);
+                try {
+                    byte[] buffer = new byte[16384];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, n);
+                    }
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "cannot stage " + to.getName(), e);
+            throw new RuntimeException("cannot stage " + to.getName(), e);
+        }
     }
 
     public static synchronized void stop() {

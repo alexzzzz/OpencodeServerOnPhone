@@ -25,7 +25,7 @@
 
         <receiver
             android:name=".ControlReceiver"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="com.alexz.phoneserver.START" />
                 <action android:name="com.alexz.phoneserver.STOP" />
