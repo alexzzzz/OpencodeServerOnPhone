@@ -22,20 +22,7 @@ public class ControlReceiver extends BroadcastReceiver {
         } else if (ACTION_STOP.equals(intent.getAction())) {
             ServerService.stop(context.getApplicationContext());
         } else if (ACTION_UPDATE.equals(intent.getAction())) {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        String explicit = intent.getStringExtra("version");
-                        String latest = explicit != null ? explicit : UpdateManager.latestVersion();
-                        Log.i("PhoneServer", "update to " + latest);
-                        boolean changed = UpdateManager.install(context.getApplicationContext(), latest);
-                        Log.i("PhoneServer", "update changed=" + changed);
-                    } catch (Exception e) {
-                        Log.e("PhoneServer", "update failed: " + e);
-                    }
-                }
-            }).start();
+            UpdateService.start(context.getApplicationContext(), intent.getStringExtra("version"));
         }
     }
 }

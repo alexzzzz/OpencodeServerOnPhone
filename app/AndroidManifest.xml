@@ -31,6 +31,10 @@
             android:name=".ServerService"
             android:exported="false" />
 
+        <service
+            android:name=".UpdateService"
+            android:exported="false" />
+
         <receiver
             android:name=".ControlReceiver"
             android:exported="true">

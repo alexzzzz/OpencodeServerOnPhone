@@ -250,42 +250,24 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Возвращена " + version, Toast.LENGTH_LONG).show();
             return;
         }
+        final String before = ServerController.activeVersion(app);
         state = State.UPDATING;
         render();
-        new Thread(new Runnable() {
+        UpdateService.start(app, null);
+        handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                try {
-                    final String latest = UpdateManager.latestVersion();
-                    final boolean changed = UpdateManager.install(app, latest);
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (changed) {
-                                state = State.RESTART_REQUIRED;
-                                render();
-                                Toast.makeText(MainActivity.this,
-                                        "Установлена " + latest + " — нужен рестарт", Toast.LENGTH_LONG).show();
-                            } else {
-                                state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
-                                render();
-                                Toast.makeText(MainActivity.this, "Уже актуальная версия", Toast.LENGTH_SHORT).show();
-                            }
-                        }
-                    });
-                } catch (final Exception e) {
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            state = State.ERROR;
-                            render();
-                            Toast.makeText(MainActivity.this,
-                                    "Обновление не удалось: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                        }
-                    });
+                String after = ServerController.activeVersion(app);
+                if (!after.equals(before)) {
+                    state = State.RESTART_REQUIRED;
+                    Toast.makeText(MainActivity.this,
+                            "Установлена " + after + " — нужен рестарт", Toast.LENGTH_LONG).show();
+                } else {
+                    state = ServerController.isRunning() ? State.RUNNING : State.STOPPED;
                 }
+                render();
             }
-        }).start();
+        }, 30000);
     }
 
     private boolean isDanger() {
