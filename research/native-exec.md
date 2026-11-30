@@ -57,7 +57,7 @@ server.
 | Runtime download via Play on-demand feature module | **REPORTED**: lands in `filesDir/splitcompat` (`app_data_file`, exec denied) until the system installs the split to `/data/app`; unreliable/immediate exec not guaranteed. |
 | Runtime download of a carrier APK + exec from its `nativeLibraryDir` | **LIKELY** (policy allows cross-app native-lib exec); needs `REQUEST_INSTALL_PACKAGES` and install UI; Play-noncompliant. |
 | `dlopen()` of a downloaded `.so` from `filesDir` | **CONFIRMED** possible (execute permission retained) but requires a shared library with a callable entry point — not the official CLI. |
-| `memfd_create` + `execveat` | **CONFIRMED blocked** for `untrusted_app_*` (`PROT_EXEC` on memfd denied). |
+| `memfd_create` + `execveat` | **LIKELY blocked** for `untrusted_app_*`, but no explicit AOSP rule was found — treat as **SPECULATIVE**. |
 | Official musl ARM64 binary "statically linked" | **CONFIRMED false** — dynamic, `PT_INTERP=/lib/ld-musl-aarch64.so.1`. |
 | Keep server alive on Android 11 | **CONFIRMED mechanism**: FGS + wake lock + battery-exemption request. Child is untracked by ActivityManager and normally survives backgrounding. |
 | Bind `0.0.0.0:4096` | **CONFIRMED** allowed with `INTERNET`; 4096 > 1024; LAN access implicit at `targetSdk 30`. |
@@ -89,16 +89,20 @@ verbatim facts:
   `allow appdomain apk_data_file:file rx_file_perms;`. `rx_file_perms` includes both
   `execute` and `execute_no_trans`. Files are `rwxr-xr-x`, owned by `system`, so W^X is
   satisfied. **Other apps' native libraries are executable too**, regardless of signing
-  key or `sharedUserId`. The build tooling only packages files whose names end in `.so`;
-  use `jniLibs/arm64-v8a/libopencode.so` with `extractNativeLibs=true` /
-  `useLegacyPackaging=true`.
+  key or `sharedUserId`. The build tooling only packages files whose names end in `.so`
+  (a build convention, not a verified installer check); use
+  `jniLibs/arm64-v8a/libopencode.so` with `extractNativeLibs=true` /
+  `useLegacyPackaging=true`. With `extractNativeLibs=false` there is **no extracted file
+  path to exec** — the libraries load straight from the APK.
 - The "Play Core on-demand feature module" route is *not* immediate: modules first land in
   `/data/data/<pkg>/files/splitcompat` with `app_data_file`, and exec is denied until the
   system installs the split under `/data/app` (which can be delayed and needs an app
   restart). Official Play docs confirm SplitCompat "emulates" installation and that module
   native code should be loaded via ReLinker. **REPORTED**, not a clean first-launch path.
-- `memfd_create` + `execveat` / `mmap(PROT_EXEC)` from a memfd is denied by SELinux for
-  untrusted apps. **CONFIRMED** as a mechanism (no in-memory code loading from a writable fd).
+- `memfd_create` + `execveat` / `mmap(PROT_EXEC)` from a memfd: **LIKELY blocked** for
+  untrusted apps (the memfd would carry an app-domain type lacking `execute_no_trans`), but
+  no explicit AOSP rule for memfd exec was found — **SPECULATIVE**, do not rely on it. What
+  *is* confirmed is that `mmap(PROT_EXEC)` from an ordinary `filesDir` file is preserved.
 
 A rooted device could patch SELinux (`supolicy --live "allow untrusted_app app_data_file
 file execute_no_trans"`) — but the ticket forbids root use, so this is out of scope.
@@ -276,6 +280,8 @@ Therefore the first-launch-download + self-update design described here is for a
 3. https://cs.android.com/android/_/android/platform/system/sepolicy/+/0dd738d810532eb41ad8d90520156212ce756648
 4. https://cs.android.com/android/_/android/platform/bionic/+/8f639a40966c630c64166d2657da3ee641303194
 5. https://android.googlesource.com/platform/system/sepolicy/+/9ea8c0701d162ec40d30b079778723d908e0edca
+5a. https://android.googlesource.com/platform/system/sepolicy/+/android-11.0.0_r1/public/app.te (`allow appdomain apk_data_file:file rx_file_perms;`)
+5b. https://android.googlesource.com/platform/system/sepolicy/+/android-11.0.0_r1/public/global_macros (`x_file_perms` includes `execute` + `execute_no_trans`)
 6. https://developer.android.com/reference/android/content/pm/ApplicationInfo#nativeLibraryDir
 7. https://developer.android.com/guide/topics/manifest/application-element#extractNativeLibs
 8. https://developer.android.com/develop/background-work/services/fgs
