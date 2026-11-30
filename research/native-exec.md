@@ -30,11 +30,12 @@ independent blockers must be solved, and only one of them is an Android problem:
    for a sideloaded/F-Droid/own-store app.
 2. **Payload blocker — the real hard part.** The premise in the ticket is wrong: the
    upstream `opencode-linux-arm64-musl` binary is **dynamically linked**, not statically
-   linked. Its `PT_INTERP` is `/lib/ld-musl-aarch64.so.1`. Making it run on Android requires
-   a whole runtime bundle (Alpine musl loader, `libstdc++`/`libgcc_s`, a DNS `LD_PRELOAD`
+   linked. A direct ELF parse of `@opencode/cli-linux-arm64-musl@2.4.3` confirms `ET_EXEC`
+   (non-PIE), `PT_INTERP=/lib/ld-musl-aarch64.so.1`, `DT_NEEDED` = `libstdc++.so.6` +
+   `libc.musl-aarch64.so.1`. Making it run on Android requires
+   a whole runtime bundle (Alpine musl loader + `libstdc++` (no `libgcc_s` in `DT_NEEDED`), a DNS `LD_PRELOAD`
    shim, TLS cert paths, and — for Bun-based v1 — an HTTP proxy working around broken
-   io_uring). Every working port found is Termux-based. **No evidence of anyone running
-   OpenCode as a natively exec'd ELF from a plain (non-Termux) Android app was found.**
+   io_uring). A plain Android app (`hi77x`/`MAXTOON23` `opencode-android`) execs a native ELF from `nativeLibraryDir` via `ProcessBuilder`, but it ships a **custom Bun build**, not the official artifact. **No evidence of the official artifact being executed from a plain app was found.**
    That part is **SPECULATIVE**.
 
 **Recommendation:** for the stated requirements (first-launch download, app-managed
@@ -61,6 +62,8 @@ server.
 | Official musl ARM64 binary "statically linked" | **CONFIRMED false** — dynamic, `PT_INTERP=/lib/ld-musl-aarch64.so.1`. |
 | Keep server alive on Android 11 | **CONFIRMED mechanism**: FGS + wake lock + battery-exemption request. Child is untracked by ActivityManager and normally survives backgrounding. |
 | Bind `0.0.0.0:4096` | **CONFIRMED** allowed with `INTERNET`; 4096 > 1024; LAN access implicit at `targetSdk 30`. |
+| Official Android artifact / static ARM64 build | **CONFIRMED absent**: only glibc/musl ARM64 tarballs in v1.19.6 and v2.4.3; PR #60903 (native Android) is open draft. |
+| Official artifact exe'd from a plain app | **SPECULATIVE**: only a custom-Bun community APK does this; no primary report for the official ELF. |
 
 ---
 
@@ -167,18 +170,21 @@ no need to rewrite installed native libraries or reinstall an APK.
 
 ## 3. The real blocker: the official binary is not a drop-in ELF
 
-**CONFIRMED (from the upstream port's own README):** the upstream
-`opencode-linux-arm64-musl.tar.gz` binary is dynamically linked, with interpreter
-`/lib/ld-musl-aarch64.so.1`. Its dependencies are Alpine musl libc plus musl-built
-`libstdc++`/`libgcc_s`. The glibc artifact (`opencode-linux-arm64`) does not run on Android
-as shipped. Verified directly against the GitHub releases API (latest tag `v1.19.6`): the
-only ARM64 Linux assets are `opencode-linux-arm64.tar.gz` and
-`opencode-linux-arm64-musl.tar.gz` — **no Android artifact and no static binary exists**.
-**CONFIRMED.**
+**CONFIRMED by direct ELF parsing:** the `@opencode/cli-linux-arm64-musl@2.4.3` ELF is
+`ET_EXEC` (non-PIE), AArch64, with `PT_INTERP=/lib/ld-musl-aarch64.so.1` and exactly two
+`DT_NEEDED` entries: `libstdc++.so.6` and `libc.musl-aarch64.so.1` (no `libgcc_s.so.1`).
+The glibc artifact (`opencode-linux-arm64`) does not run on Android as shipped. **CONFIRMED.**
+
+**Version note:** `https://opencode.ai/update/api/latest` reports **2.4.3** as current (v2,
+Node.js), while GitHub `/releases/latest` still returns `v1.19.6`; `/releases/tags/v2.4.3`
+exists and is not marked prerelease. Both v1.19.6 and v2.4.3 ship only
+`opencode-linux-arm64.tar.gz` and `opencode-linux-arm64-musl.tar.gz` — **no Android
+artifact, no static binary** in either. Upstream PR #60903 ("native Android support") is
+open **draft**, not merged, and relies on locally built `libopentui.so`/PTY. **CONFIRMED.**
 
 To run the v1 (Bun-based) artifact on Android, the `opencode-termux-musl` project has to:
 
-1. download Alpine's musl loader and musl-compiled `libstdc++`/`libgcc_s`;
+1. download Alpine's musl loader and musl-compiled `libstdc++`;
 2. `patchelf --set-interpreter` to the installed musl loader;
 3. build/load `libresolvefix.so`, an `LD_PRELOAD` shim that redirects `/etc/resolv.conf`
    reads and forwards `getaddrinfo()` to bionic's resolver (Android's `netd`) — musl's raw
@@ -186,10 +192,29 @@ To run the v1 (Bun-based) artifact on Android, the `opencode-termux-musl` projec
 4. run a local HTTP proxy on `127.0.0.1:8080` and set `HTTP_PROXY`/`HTTPS_PROXY`, because
    Bun's io_uring-based networking is unavailable/broken on Android and all outbound
    connections otherwise fail; `NO_PROXY=localhost,127.0.0.1` for local models;
-5. set TLS CA cert paths, `TERM`, `OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=true`,
+5. set TLS CA cert paths, `TERM`, `OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=true` (v1),
    `OPENCODE_DISABLE_TUI_AUDIO=1`;
-6. accept that the file watcher (`@parcel/watcher`, x86_64-only binding) and PTY helper
-   (`librust_pty_arm64.so`) are degraded/missing.
+6. accept that the PTY helper is degraded/missing.
+
+**Evidence quality per item:**
+
+- **DNS shim: REPORTED** (community README only; no independent upstream confirmation).
+- **io_uring: partly overstated.** A community README says Bun's io_uring is broken on
+  Android; Bun's own issue #785 says older releases depended on it more heavily but not
+  anymore. What **is CONFIRMED** is a related seccomp problem: `bun#30766` reproduces
+  `close_range` → `SIGSYS` → exit 159 on Android 11 (kernel 4.9.227); the `bun#39775`
+  fix PR was closed unmerged. Treat "io_uring fails" as REPORTED and "seccomp SIGSYS"
+  as CONFIRMED. {95%}
+- **Watcher: partly outdated.** The old "`@parcel/watcher` is x86_64-only" claim is
+  contradicted by upstream #47612 (`@parcel/watcher@2.6.0` ships
+  `@parcel/watcher-android-arm64`). For **v1**, `OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER`
+  is officially documented. For **v2**, issue #53417 says the real gates are
+  `OPENCODE_FILEWATCHER_DISABLE` / `OPENCODE_DISABLE_FILEWATCHER` — the v1 name is **not
+  confirmed** for v2.
+- **PTY: CONFIRMED** — upstream #56456: the musl ARM64 server bundles a glibc
+  `librust_pty`, `dlopen` fails, `POST /api/pty` returns 500.
+- **TUI audio / TLS CA paths: REPORTED** — set by community wrappers, no matching env
+  gate found in official v1.19.6/v2.4.3 sources.
 
 All of this is **REPORTED** from Termux on Android 17 (Pixel 10); none of it was verified
 on Android 11 or in a plain app. Two extra consequences for the plain-app design:
@@ -204,10 +229,14 @@ on Android 11 or in a plain app. Two extra consequences for the plain-app design
   downloaded musl loader via linker64, then the binary, with `LD_LIBRARY_PATH` pointing at
   the downloaded libs.
 
-OpenCode v2 (Node.js based) is a different target: community reports say c-ares DNS bypasses
-the shim and fails natively on Termux, requiring proot Ubuntu; official docs describe
-`opencode serve`/`opencode service` for the current CLI. Decide v1 vs v2 explicitly before
-building the bundle — the porting work is different. **REPORTED.**
+OpenCode v2 (Node.js based) is a different target: a newer community port
+(`DEAD1nsane/opencode2-termux-musl`) runs v2.0.30 natively on Termux with patchelf + proxy,
+but DNS still breaks — Node/c-ares does raw UDP DNS and `libresolvefix.so` does not help.
+Upstream #47612 remains open asking for `android` in npm's OS list. Official docs describe
+`opencode serve --hostname 0.0.0.0 --port 4096`, `OPENCODE_PASSWORD` (v2; v1 uses
+`OPENCODE_SERVER_PASSWORD`), and `opencode pair`. Target **v2.4.3** — v1 docs point to v2
+as latest — but decide v1 vs v2 explicitly before building the bundle: the porting work
+differs. **REPORTED.**
 
 ## 4. Keeping the server alive and binding the port
 
@@ -256,8 +285,9 @@ Therefore the first-launch-download + self-update design described here is for a
    once (user action).
 5. Launch with `ProcessBuilder("/system/bin/linker64", "<abs>/opencode", "serve",
    "--hostname", "0.0.0.0", "--port", "4096")`, with environment
-   `LD_LIBRARY_PATH=<bundle>/lib`, `OPENCODE_PASSWORD=<secret>`,
-   `OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=true`, TLS cert paths, and (v1) proxy env
+   `LD_LIBRARY_PATH=<bundle>/lib`, `OPENCODE_PASSWORD=<secret>` (v2; v1 uses
+   `OPENCODE_SERVER_PASSWORD`), `OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=true` (v1 only),
+   TLS cert paths, and proxy env
    vars. Redirect stdout/stderr to a file; supervise via `Process.isAlive()` and restart.
 6. Expose LAN/tailnet access with `INTERNET` only; clients use
    `opencode --server http://<phone-ip>:4096` or the web UI + `opencode pair`.
@@ -304,6 +334,13 @@ Therefore the first-launch-download + self-update design described here is for a
 
 **OpenCode**
 
-19. https://opencode.ai/docs/cli/web/ (`serve`, auth, `service`, ports)
-20. https://github.com/DEAD1nsane/opencode-termux-musl (upstream musl binary, loader/DNS/io_uring shims; Android 17 only)
-21. https://github.com/anomalyco/opencode/releases and https://api.github.com/repos/anomalyco/opencode/releases/latest (verified asset list, tag `v1.19.6`)
+19. https://opencode.ai/docs/cli/web/ and https://opencode.ai/v2/docs/cli/web/ (`serve`, auth, `service`, ports)
+20. https://github.com/DEAD1nsane/opencode-termux-musl (community port, Android 17; archived)
+21. https://api.github.com/repos/anomalyco/opencode/releases/latest (v1.19.6) and https://api.github.com/repos/anomalyco/opencode/releases/tags/v2.4.3
+22. https://opencode.ai/update/api/latest (reports current version 2.4.3)
+23. https://registry.npmjs.org/@opencode/cli (no `android-arm64` optional package)
+24. https://github.com/anomalyco/opencode/issues/47612 (Android npm target request, open)
+25. https://github.com/anomalyco/opencode/pull/60903 (native Android support, open draft)
+26. https://github.com/anomalyco/opencode/issues/56456 (PTY glibc `librust_pty` failure)
+27. https://github.com/oven-sh/bun/issues/30766 (seccomp `close_range` SIGSYS on Android 11)
+28. https://github.com/hi77x/opencode-android and https://github.com/MAXTOON23/opencode-android (plain app, custom Bun ELF from `nativeLibraryDir`)
